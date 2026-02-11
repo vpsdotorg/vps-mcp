@@ -145,7 +145,7 @@ Once configured, you can ask your AI assistant things like:
 
 ```bash
 # Clone the repo
-git clone https://github.com/nadermx/vps-mcp.git
+git clone https://github.com/vpsdotorg/vps-mcp.git
 cd vps-mcp
 
 # Install in development mode

@@ -34,5 +34,5 @@ vps-mcp = "vps_mcp.server:main"
 [project.urls]
 Homepage = "https://vps.org"
 Documentation = "https://admin.vps.org/api/v1/docs/"
-Repository = "https://github.com/nadermx/vps-mcp"
-Issues = "https://github.com/nadermx/vps-mcp/issues"
+Repository = "https://github.com/vpsdotorg/vps-mcp"
+Issues = "https://github.com/vpsdotorg/vps-mcp/issues"
