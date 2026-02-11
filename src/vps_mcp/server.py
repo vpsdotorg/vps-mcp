@@ -361,7 +361,7 @@ async def create_dns_record(
     """
     client = _get_client()
     body: dict = {
-        "type": record_type.upper(),
+        "record_type": record_type.upper(),
         "name": name,
         "value": value,
         "ttl": ttl,
@@ -396,7 +396,7 @@ async def update_dns_record(
     client = _get_client()
     body: dict = {}
     if record_type is not None:
-        body["type"] = record_type.upper()
+        body["record_type"] = record_type.upper()
     if name is not None:
         body["name"] = name
     if value is not None:

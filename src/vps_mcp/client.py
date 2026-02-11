@@ -143,54 +143,77 @@ def format_paginated(data: Any, item_formatter: Any) -> str:
 
 
 def format_server(s: dict) -> str:
-    """Format a server object into readable text."""
+    """Format a server object into readable text.
+
+    Handles both list response (flat fields like location_name, plan_name)
+    and detail response (nested objects like location, plan).
+    """
     lines = [f"Server: {s.get('hostname', 'N/A')}"]
     if s.get("uuid"):
         lines.append(f"  UUID: {s['uuid']}")
     if s.get("status"):
         lines.append(f"  Status: {s['status']}")
-    if s.get("ip_address"):
-        lines.append(f"  IP: {s['ip_address']}")
-    if s.get("location"):
-        loc = s["location"]
-        if isinstance(loc, dict):
-            lines.append(f"  Location: {loc.get('name', loc.get('city', 'N/A'))}")
-        else:
-            lines.append(f"  Location: {loc}")
-    if s.get("plan"):
-        plan = s["plan"]
-        if isinstance(plan, dict):
-            lines.append(f"  Plan: {plan.get('name', 'N/A')} — {plan.get('ram', '?')} RAM, {plan.get('disk', '?')} Disk, {plan.get('vcpus', '?')} vCPUs")
-        else:
-            lines.append(f"  Plan: {plan}")
-    if s.get("os_version"):
-        osv = s["os_version"]
-        if isinstance(osv, dict):
-            lines.append(f"  OS: {osv.get('name', 'N/A')}")
-        else:
-            lines.append(f"  OS: {osv}")
+    # IPs
+    for field in ("ipv4_addresses", "ipv6_addresses"):
+        addrs = s.get(field)
+        if addrs:
+            label = "IPv4" if "v4" in field else "IPv6"
+            if isinstance(addrs, list):
+                lines.append(f"  {label}: {', '.join(str(a) for a in addrs)}")
+            else:
+                lines.append(f"  {label}: {addrs}")
+    # Location — list view uses location_name, detail view uses nested object
+    if s.get("location_name"):
+        lines.append(f"  Location: {s['location_name']}")
+    elif s.get("location") and isinstance(s["location"], dict):
+        lines.append(f"  Location: {s['location'].get('name', 'N/A')}")
+    # Plan — list view uses plan_name, detail view uses nested object
+    if s.get("plan_name"):
+        lines.append(f"  Plan: {s['plan_name']}")
+    elif s.get("plan") and isinstance(s["plan"], dict):
+        p = s["plan"]
+        lines.append(f"  Plan: {p.get('ram', '?')} {p.get('ram_unit', 'GB')} RAM, {p.get('cpu', '?')} vCPUs, {p.get('disk_space', '?')} GB disk")
+    # OS — list view uses os_name, detail view uses nested objects
+    if s.get("os_name"):
+        lines.append(f"  OS: {s['os_name']}")
+    elif s.get("operating_system_version") and isinstance(s["operating_system_version"], dict):
+        lines.append(f"  OS: {s['operating_system_version'].get('name', 'N/A')}")
+    elif s.get("operating_system") and isinstance(s["operating_system"], dict):
+        lines.append(f"  OS: {s['operating_system'].get('name', 'N/A')}")
+    if s.get("deployed") is not None:
+        lines.append(f"  Deployed: {s['deployed']}")
     if s.get("created_at"):
         lines.append(f"  Created: {s['created_at']}")
+    # Detail-only: password (shown once after creation)
+    if s.get("password"):
+        lines.append(f"  Password: {s['password']}")
     return "\n".join(lines)
 
 
 def format_domain(d: dict) -> str:
     """Format a domain object into readable text."""
-    lines = [f"Domain: {d.get('name', 'N/A')}"]
+    lines = [f"Domain: {d.get('domain_name', 'N/A')}"]
     if d.get("uuid"):
         lines.append(f"  UUID: {d['uuid']}")
     if d.get("status"):
         lines.append(f"  Status: {d['status']}")
-    if d.get("expires_at"):
-        lines.append(f"  Expires: {d['expires_at']}")
+    if d.get("registrar"):
+        lines.append(f"  Registrar: {d['registrar']}")
+    if d.get("expiration_date"):
+        lines.append(f"  Expires: {d['expiration_date']}")
+    if d.get("days_until_expiration") is not None:
+        lines.append(f"  Days until expiration: {d['days_until_expiration']}")
     if d.get("auto_renew") is not None:
         lines.append(f"  Auto-renew: {d['auto_renew']}")
-    ns_list = d.get("nameservers", [])
-    if ns_list:
-        if isinstance(ns_list, list):
-            lines.append(f"  Nameservers: {', '.join(str(n) for n in ns_list)}")
-        else:
-            lines.append(f"  Nameservers: {ns_list}")
+    # Nameservers as individual fields
+    ns = [d.get(f"nameserver{i}") for i in range(1, 5)]
+    ns = [n for n in ns if n]
+    if ns:
+        lines.append(f"  Nameservers: {', '.join(ns)}")
+    if d.get("whois_privacy") is not None:
+        lines.append(f"  WHOIS Privacy: {d['whois_privacy']}")
+    if d.get("transfer_lock") is not None:
+        lines.append(f"  Transfer Lock: {d['transfer_lock']}")
     return "\n".join(lines)
 
 
@@ -199,17 +222,21 @@ def format_dns_zone(z: dict) -> str:
     lines = [f"DNS Zone: {z.get('domain', 'N/A')}"]
     if z.get("uuid"):
         lines.append(f"  UUID: {z['uuid']}")
+    if z.get("record_count") is not None:
+        lines.append(f"  Record count: {z['record_count']}")
+    if z.get("created_at"):
+        lines.append(f"  Created: {z['created_at']}")
     records = z.get("records", [])
     if records:
         lines.append(f"  Records ({len(records)}):")
         for r in records:
-            rtype = r.get("type", "?")
+            rtype = r.get("record_type", "?")
             name = r.get("name", "@")
             value = r.get("value", "")
             ttl = r.get("ttl", "")
             priority = r.get("priority")
             pri_str = f" (priority: {priority})" if priority is not None else ""
-            lines.append(f"    {rtype:6} {name:30} → {value}{pri_str}  TTL: {ttl}")
+            lines.append(f"    {rtype:6} {name:30} -> {value}{pri_str}  TTL: {ttl}")
             if r.get("uuid"):
                 lines.append(f"           Record UUID: {r['uuid']}")
     return "\n".join(lines)
@@ -217,31 +244,41 @@ def format_dns_zone(z: dict) -> str:
 
 def format_plan(p: dict) -> str:
     """Format a plan into readable text."""
-    lines = [f"Plan: {p.get('name', 'N/A')}"]
+    ram = p.get("ram", "?")
+    ram_unit = p.get("ram_unit", "GB")
+    label = f"{ram} {ram_unit}"
+    lines = [f"Plan: {label}"]
     if p.get("uuid"):
         lines.append(f"  UUID: {p['uuid']}")
-    if p.get("ram"):
-        lines.append(f"  RAM: {p['ram']}")
-    if p.get("disk"):
-        lines.append(f"  Disk: {p['disk']}")
-    if p.get("vcpus"):
-        lines.append(f"  vCPUs: {p['vcpus']}")
-    if p.get("bandwidth"):
-        lines.append(f"  Bandwidth: {p['bandwidth']}")
-    if p.get("price"):
+    if p.get("cpu"):
+        cpu_name = p.get("cpu_type_name", "")
+        cpu_str = f"{p['cpu']} vCPUs"
+        if cpu_name:
+            cpu_str += f" ({cpu_name})"
+        lines.append(f"  CPU: {cpu_str}")
+    lines.append(f"  RAM: {ram} {ram_unit}")
+    if p.get("disk_space"):
+        lines.append(f"  Disk: {p['disk_space']} GB")
+    if p.get("transfer"):
+        lines.append(f"  Transfer: {p['transfer']} GB")
+    if p.get("monthly_price"):
+        lines.append(f"  Price: ${p['monthly_price']}/mo")
+    elif p.get("price"):
         lines.append(f"  Price: ${p['price']}/mo")
+    if p.get("hourly_price"):
+        lines.append(f"  Hourly: ${p['hourly_price']}/hr")
     return "\n".join(lines)
 
 
 def format_location(loc: dict) -> str:
     """Format a location into readable text."""
-    parts = [f"Location: {loc.get('name', loc.get('city', 'N/A'))}"]
+    parts = [f"Location: {loc.get('name', 'N/A')}"]
     if loc.get("id"):
         parts.append(f"  ID: {loc['id']}")
-    if loc.get("country"):
-        parts.append(f"  Country: {loc['country']}")
-    if loc.get("available") is not None:
-        parts.append(f"  Available: {loc['available']}")
+    if loc.get("country_name"):
+        parts.append(f"  Country: {loc['country_name']} ({loc.get('country_code', '')})")
+    if loc.get("is_active") is not None:
+        parts.append(f"  Active: {loc['is_active']}")
     return "\n".join(parts)
 
 
@@ -269,6 +306,8 @@ def format_ssh_key(k: dict) -> str:
         lines.append(f"  Fingerprint: {k['fingerprint']}")
     if k.get("created_at"):
         lines.append(f"  Created: {k['created_at']}")
+    if k.get("last_used_at"):
+        lines.append(f"  Last used: {k['last_used_at']}")
     return "\n".join(lines)
 
 
